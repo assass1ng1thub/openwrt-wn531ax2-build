@@ -14,10 +14,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        flash_size: ['16m', '32m']
 
     steps:
       - name: Maximize build space
@@ -52,26 +48,16 @@ jobs:
         run: |
           git clone --depth 1 --branch "${{ steps.tag.outputs.version }}" https://github.com/openwrt/openwrt.git openwrt
 
-      - name: Apply WL-WN531AX2 support patch (PR #27076)
+      - name: Apply WL-WN531AX2 support (PR #27076)
         working-directory: openwrt
         run: |
           if ! grep -q "wavlink_wl-wn531ax2" target/linux/ramips/image/mt7621.mk; then
             git config user.name "GitHub Actions"
             git config user.email "actions@github.com"
-            curl -fsSL https://github.com/openwrt/openwrt/pull/27076.patch -o /tmp/pr27076.patch
-            git am /tmp/pr27076.patch || {
-              git am --abort
-              patch -p1 < /tmp/pr27076.patch
-            }
+            git fetch --depth 1 https://github.com/openwrt/openwrt.git pull/27076/head
+            git cherry-pick --no-commit FETCH_HEAD
+            git commit -m "ramips: add support for Wavlink WL-WN531AX2"
           fi
-
-      - name: Patch DTS and Makefile for 32MB flash variant
-        if: matrix.flash_size == '32m'
-        working-directory: openwrt
-        run: |
-          sed -i 's/spi-max-frequency = <10000000>;/spi-max-frequency = <25000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
-          sed -i 's/reg = <0x90000 0xf70000>;/reg = <0x90000 0x1f70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
-          sed -i 's/IMAGE_SIZE := 15808k/IMAGE_SIZE := 32192k/' target/linux/ramips/image/mt7621.mk
 
       - name: Configure feeds (release pins + AmneziaWG)
         working-directory: openwrt
@@ -128,7 +114,6 @@ jobs:
           CONFIG_PACKAGE_kmod-ipt-core=y
           CONFIG_PACKAGE_kmod-ipt-ipset=y
           CONFIG_PACKAGE_kmod-ipt-nat=y
-
           EOF
           make defconfig
 
@@ -136,15 +121,36 @@ jobs:
         working-directory: openwrt
         run: make download -j$(nproc)
 
-      - name: Build firmware
+      - name: Build 16MB firmware
         working-directory: openwrt
-        run: make -j$(nproc)
+        run: |
+          make -j$(nproc)
+          mkdir -p ../out-16m
+          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-16m/
+          cp bin/targets/ramips/mt7621/sha256sums ../out-16m/
 
-      - name: Upload firmware artifacts
+      - name: Patch and build 32MB firmware
+        working-directory: openwrt
+        run: |
+          sed -i 's/spi-max-frequency = <10000000>;/spi-max-frequency = <25000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/reg = <0x90000 0xf70000>;/reg = <0x90000 0x1f70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/IMAGE_SIZE := 15808k/IMAGE_SIZE := 32192k/' target/linux/ramips/image/mt7621.mk
+          make target/linux/compile -j$(nproc)
+          make target/linux/install -j$(nproc)
+          mkdir -p ../out-32m
+          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-32m/
+          cp bin/targets/ramips/mt7621/sha256sums ../out-32m/
+
+      - name: Upload 16MB firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-${{ matrix.flash_size }}
-          path: |
-            openwrt/bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2*
-            openwrt/bin/targets/ramips/mt7621/sha256sums
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
+          path: out-16m/*
+          retention-days: 30
+
+      - name: Upload 32MB firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
+          path: out-32m/*
           retention-days: 30
