@@ -120,8 +120,15 @@ jobs:
           CONFIG_PACKAGE_ksmbd-server=y
           CONFIG_PACKAGE_luci-app-ksmbd=y
 
-          # iptables-nft compatibility
+          # magitrickle compatibility
           CONFIG_PACKAGE_iptables-nft=y
+          CONFIG_PACKAGE_kmod-nft-compat=y
+          CONFIG_PACKAGE_kmod-ip6tables=y
+          CONFIG_PACKAGE_kmod-ipt-conntrack-extra=y
+          CONFIG_PACKAGE_kmod-ipt-core=y
+          CONFIG_PACKAGE_kmod-ipt-ipset=y
+          CONFIG_PACKAGE_kmod-ipt-nat=y
+
           EOF
           make defconfig
 
