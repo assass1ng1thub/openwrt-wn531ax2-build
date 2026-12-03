@@ -1,0 +1,131 @@
+name: Build latest OpenWrt release for Wavlink WL-WN531AX2
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'OpenWrt tag (e.g. v25.12.6) or "latest" for newest stable release'
+        required: true
+        default: 'latest'
+  schedule:
+    # Проверка и сборка нового минорного релиза раз в неделю (понедельник 03:00 UTC)
+    - cron: '0 3 * * 1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Maximize build space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev \
+            python3-setuptools rsync swig unzip zlib1g-dev file wget curl zstd
+
+      - name: Determine latest OpenWrt stable release tag
+        id: tag
+        run: |
+          INPUT_TAG="${{ github.event.inputs.release_tag || 'latest' }}"
+          if [ "$INPUT_TAG" = "latest" ]; then
+            TAG=$(git ls-remote --tags --refs https://github.com/openwrt/openwrt.git 'v[0-9]*.[0-9]*.*' \
+              | awk -F/ '{print $NF}' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V \
+              | tail -n 1)
+          else
+            TAG="$INPUT_TAG"
+          fi
+          echo "Using OpenWrt tag: $TAG"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Clone OpenWrt at release tag
+        run: |
+          git clone --depth 1 --branch "${{ steps.tag.outputs.version }}" https://github.com/openwrt/openwrt.git openwrt
+
+      - name: Apply WL-WN531AX2 support patch (PR #27076)
+        working-directory: openwrt
+        run: |
+          if ! grep -q "wavlink_wl-wn531ax2" target/linux/ramips/image/mt7621.mk; then
+            git config user.name "GitHub Actions"
+            git config user.email "actions@github.com"
+            curl -fsSL https://github.com/openwrt/openwrt/pull/27076.patch -o /tmp/pr27076.patch
+            git am /tmp/pr27076.patch || {
+              git am --abort
+              patch -p1 < /tmp/pr27076.patch
+            }
+          fi
+
+      - name: Configure feeds (release pins + AmneziaWG)
+        working-directory: openwrt
+        run: |
+          cp feeds.conf.default feeds.conf
+          echo "src-git amneziawg https://github.com/2Grey/awg-openwrt.git" >> feeds.conf
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg
+
+      - name: Add uci-defaults fix for amneziawg apk feed 404
+        working-directory: openwrt
+        run: |
+          mkdir -p files/etc/uci-defaults
+          cat << 'EOF' > files/etc/uci-defaults/99-remove-amneziawg-feed
+          [ -f /etc/apk/repositories.d/distfeeds.list ] && sed -i '/amneziawg/d' /etc/apk/repositories.d/distfeeds.list
+          exit 0
+          EOF
+          chmod +x files/etc/uci-defaults/99-remove-amneziawg-feed
+
+      - name: Generate .config
+        working-directory: openwrt
+        run: |
+          cat << 'EOF' > .config
+          CONFIG_TARGET_ramips=y
+          CONFIG_TARGET_ramips_mt7621=y
+          CONFIG_TARGET_ramips_mt7621_DEVICE_wavlink_wl-wn531ax2=y
+
+          # Web UI
+          CONFIG_PACKAGE_luci=y
+
+          # AmneziaWG
+          CONFIG_PACKAGE_kmod-amneziawg=y
+          CONFIG_PACKAGE_amneziawg-tools=y
+          CONFIG_PACKAGE_luci-proto-amneziawg=y
+
+          # Extroot & USB filesystems
+          CONFIG_PACKAGE_block-mount=y
+          CONFIG_PACKAGE_kmod-fs-ext4=y
+          CONFIG_PACKAGE_kmod-fs-ntfs3=y
+          CONFIG_PACKAGE_kmod-usb-storage=y
+          CONFIG_PACKAGE_e2fsprogs=y
+
+          # SMB3 share (ksmbd)
+          CONFIG_PACKAGE_kmod-fs-ksmbd=y
+          CONFIG_PACKAGE_ksmbd-server=y
+          CONFIG_PACKAGE_luci-app-ksmbd=y
+
+          # iptables-nft compatibility
+          CONFIG_PACKAGE_iptables-nft=y
+          EOF
+          make defconfig
+
+      - name: Download sources
+        working-directory: openwrt
+        run: make download -j$(nproc)
+
+      - name: Build firmware
+        working-directory: openwrt
+        run: make -j$(nproc)
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2
+          path: |
+            openwrt/bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2*
+            openwrt/bin/targets/ramips/mt7621/sha256sums
+          retention-days: 30
