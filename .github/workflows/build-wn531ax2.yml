@@ -54,8 +54,10 @@ jobs:
           if ! grep -q "wavlink_wl-wn531ax2" target/linux/ramips/image/mt7621.mk; then
             git config user.name "GitHub Actions"
             git config user.email "actions@github.com"
-            git fetch --depth 1 https://github.com/openwrt/openwrt.git pull/27076/head
-            git cherry-pick --no-commit FETCH_HEAD
+            git fetch --depth 2 https://github.com/openwrt/openwrt.git pull/27076/head
+            git diff FETCH_HEAD~1 FETCH_HEAD > /tmp/pr27076.patch
+            git apply /tmp/pr27076.patch
+            git add target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts target/linux/ramips/image/mt7621.mk
             git commit -m "ramips: add support for Wavlink WL-WN531AX2"
           fi
 
