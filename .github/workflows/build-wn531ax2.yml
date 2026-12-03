@@ -14,6 +14,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        flash_size: ['16m', '32m']
 
     steps:
       - name: Maximize build space
@@ -60,6 +64,14 @@ jobs:
               patch -p1 < /tmp/pr27076.patch
             }
           fi
+
+      - name: Patch DTS and Makefile for 32MB flash variant
+        if: matrix.flash_size == '32m'
+        working-directory: openwrt
+        run: |
+          sed -i 's/spi-max-frequency = <10000000>;/spi-max-frequency = <25000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/reg = <0x90000 0xf70000>;/reg = <0x90000 0x1f70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/IMAGE_SIZE := 15808k/IMAGE_SIZE := 32192k/' target/linux/ramips/image/mt7621.mk
 
       - name: Configure feeds (release pins + AmneziaWG)
         working-directory: openwrt
@@ -124,7 +136,7 @@ jobs:
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-${{ matrix.flash_size }}
           path: |
             openwrt/bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2*
             openwrt/bin/targets/ramips/mt7621/sha256sums
