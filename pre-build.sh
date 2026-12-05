@@ -91,6 +91,7 @@ config global
     option transparency '0.72'
     option blur_dark '25'
     option transparency_dark '0.30'
+    option font_size '16'
 GLASS_EOF
 
   uci set luci.themes.Glass='/luci-static/glass'
