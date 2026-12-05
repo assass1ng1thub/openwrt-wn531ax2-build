@@ -35,10 +35,12 @@ ROOT_PASSWORD='${ROOT_PASSWORD_VAL}'
 uci commit network
 uci commit system
 
-# 2. Включение Wi-Fi (2.4 и 5 ГГц) и установка SSID + пароля
-if [ -n "\$WIFI_SSID" ] && [ \${#WIFI_KEY} -ge 8 ]; then
-  idx=0
-  for dev in \$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-device\$/\1/p"); do
+# 2. Регион RU для Wi-Fi и (при заданных переменных) включение сетей + SSID/пароль
+idx=0
+for dev in \$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-device\$/\1/p"); do
+  uci set "wireless.\$dev.country=RU"
+
+  if [ -n "\$WIFI_SSID" ] && [ \${#WIFI_KEY} -ge 8 ]; then
     uci set "wireless.\$dev.disabled=0"
 
     iface=\$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-iface\$/\1/p" | sed -n "\$((idx + 1))p")
@@ -46,19 +48,13 @@ if [ -n "\$WIFI_SSID" ] && [ \${#WIFI_KEY} -ge 8 ]; then
       uci set "wireless.\$iface.disabled=0"
       uci set "wireless.\$iface.encryption=psk2"
       uci set "wireless.\$iface.key=\$WIFI_KEY"
-
-      if [ "\$idx" -eq 0 ]; then
-        ssid="\$WIFI_SSID"
-      else
-        ssid="\$WIFI_SSID"
-      fi
-      uci set "wireless.\$iface.ssid=\$ssid"
+      uci set "wireless.\$iface.ssid=\$WIFI_SSID"
     fi
+  fi
 
-    idx=\$((idx + 1))
-  done
-  uci commit wireless
-fi
+  idx=\$((idx + 1))
+done
+uci commit wireless
 
 # 3. Локальный домен через dnsmasq
 if [ -n "\$LOCAL_DOMAIN" ] && [ -n "\$LAN_IP" ]; then
