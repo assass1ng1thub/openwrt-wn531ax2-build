@@ -80,22 +80,16 @@ if { command -v apk >/dev/null 2>&1 && apk info -e luci-i18n-base-ru >/dev/null 
   uci commit luci
 fi
 
-# 6. Настройка и активация темы Glass в тёмном режиме (dark)
-if [ -d /www/luci-static/glass ]; then
-  cat <<'GLASS_EOF' > /etc/config/glass
-config global
-    option mode 'dark'
-    option primary '#007AFF'
-    option dark_primary '#0A84FF'
-    option blur '20'
-    option transparency '0.72'
-    option blur_dark '25'
-    option transparency_dark '0.30'
-    option font_size '16'
-GLASS_EOF
+# 6. Настройка и активация темы 7Dollar (палитра Mist, светлый режим)
+if [ -d /www/luci-static/7dollar ]; then
+  cat <<'DOLLAR_EOF' > /etc/config/7dollar
+config theme 'main'
+    option palette 'mist'
+    option mode 'light'
+DOLLAR_EOF
 
-  uci set luci.themes.Glass='/luci-static/glass'
-  uci set luci.main.mediaurlbase='/luci-static/glass'
+  uci set luci.themes.7Dollar='/luci-static/7dollar'
+  uci set luci.main.mediaurlbase='/luci-static/7dollar'
   uci commit luci
 fi
 
