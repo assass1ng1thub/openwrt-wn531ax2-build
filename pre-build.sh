@@ -72,6 +72,9 @@ if [ -n "\$ROOT_PASSWORD" ]; then
   printf "%s\n%s\n" "\$ROOT_PASSWORD" "\$ROOT_PASSWORD" | passwd root >/dev/null 2>&1
 fi
 
+uci set luci.main.lang='ru'
+uci commit luci
+
 exit 0
 EOF
 
