@@ -81,14 +81,13 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           
-          # Убираем сломанный вичат, чтобы он не мешал дефконфигу
+          # Убираем сломанные пакеты и мусорные зависимости
           rm -rf feeds/luci/applications/luci-app-weechat
           rm -rf feeds/packages/net/weechat
+          rm -rf feeds/packages/net/prosody
           
-          # ПРИНУДИТЕЛЬНО скачиваем пакеты локализации, чтобы defconfig их не удалил
+          # ПРИНУДИТЕЛЬНО скачиваем пакеты локализации
           ./scripts/feeds install luci-i18n-base-ru luci-i18n-ksmbd-ru || true
-          
-          # Устанавливаем пакеты amneziawg
           ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg || true
 
       - name: Run pre-build.sh
@@ -105,16 +104,17 @@ jobs:
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
           
-          # Явно добавляем базовые пакеты и локализации
+          # ДОБАВЛЯЕМ БАЗОВЫЕ ПАКЕТЫ И ЛОКАЛИЗАЦИИ
           echo "CONFIG_PACKAGE_luci-base=y" >> .config
+          echo "CONFIG_PACKAGE_luci-i18n-base=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
           
-          # ИСПОЛЬЗУЕМ olddefconfig ВМЕСТО defconfig!
-          make olddefconfig
+          # Возвращаем defconfig, так как он работает в CI без терминала
+          make defconfig
           
-          echo "=== ПРОВЕРКА ПОСЛЕ OLDDEFCONFIG ==="
+          echo "=== ПРОВЕРКА ПОСЛЕ DEFCONFIG ==="
           grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
           grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
 
