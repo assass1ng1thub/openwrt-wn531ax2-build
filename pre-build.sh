@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p openwrt/files/etc/uci-defaults
+mkdir -p openwrt/files/etc/uci-defaults openwrt/package
+
+# Клонирование темы luci-theme-glass в дерево пакетов OpenWrt
+if command -v git >/dev/null 2>&1 && [ ! -d "openwrt/package/luci-theme-glass" ]; then
+  git clone --depth 1 https://github.com/rchen14b/luci-theme-glass.git openwrt/package/luci-theme-glass
+fi
 
 LAN_IP_VAL="$(printf '%s' "${LAN_IP:-192.168.10.1}" | tr -d '"')"
 LAN_NETMASK_VAL="$(printf '%s' "${LAN_NETMASK:-255.255.255.0}" | tr -d '"')"
@@ -72,6 +77,24 @@ fi
 if { command -v apk >/dev/null 2>&1 && apk info -e luci-i18n-base-ru >/dev/null 2>&1; } || \
    { command -v opkg >/dev/null 2>&1 && opkg status luci-i18n-base-ru 2>/dev/null | grep -q "Status:.*installed"; }; then
   uci set luci.main.lang='ru'
+  uci commit luci
+fi
+
+# 6. Настройка и активация темы Glass в тёмном режиме (dark)
+if [ -d /www/luci-static/glass ]; then
+  cat <<'GLASS_EOF' > /etc/config/glass
+config global
+    option mode 'dark'
+    option primary '#007AFF'
+    option dark_primary '#0A84FF'
+    option blur '20'
+    option transparency '0.72'
+    option blur_dark '25'
+    option transparency_dark '0.30'
+GLASS_EOF
+
+  uci set luci.themes.Glass='/luci-static/glass'
+  uci set luci.main.mediaurlbase='/luci-static/glass'
   uci commit luci
 fi
 
