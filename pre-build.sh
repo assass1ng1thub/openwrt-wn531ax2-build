@@ -85,7 +85,7 @@ if [ -d /www/luci-static/glass ]; then
   cat <<'GLASS_EOF' > /etc/config/glass
 config global
     option mode 'dark'
-    option primary '#007AFF'
+    option primary '#B8CEE4'
     option dark_primary '#0A84FF'
     option blur '20'
     option transparency '0.72'
