@@ -96,7 +96,20 @@ jobs:
           test -f ../packages.config || { echo "packages.config not found in repository root"; exit 1; }
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
+          
+          # Временно принудительно добавляем пакеты
+          echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
+          echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
+          
           make defconfig
+          
+          echo "=== ПРОВЕРКА КОНФИГА ПОСЛЕ DEFCONFIG ==="
+          grep "luci-i18n-base-ru" .config || echo "ПАКЕТ BASE-RU УДАЛЕН ИЗ .CONFIG!"
+          grep "luci-i18n-ksmbd-ru" .config || echo "ПАКЕТ KSMBD-RU УДАЛЕН ИЗ .CONFIG!"
+          
+          echo "=== ПРОВЕРКА НАЛИЧИЯ ФАЙЛОВ ПАКЕТОВ В ДЕРЕВЕ ==="
+          find package/feeds -type d -name "*base-ru*" || echo "ФАЙЛЫ BASE-RU НЕ НАЙДЕНЫ В FEEDS!"
+          find package/feeds -type d -name "*ksmbd-ru*" || echo "ФАЙЛЫ KSMBD-RU НЕ НАЙДЕНЫ В FEEDS!"
 
       - name: Download sources
         working-directory: openwrt
