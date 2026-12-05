@@ -3,18 +3,28 @@ set -euo pipefail
 
 mkdir -p openwrt/files/etc/uci-defaults
 
+LAN_IP_VAL="$(printf '%s' "${LAN_IP:-192.168.10.1}" | tr -d '"')"
+LAN_NETMASK_VAL="$(printf '%s' "${LAN_NETMASK:-255.255.255.0}" | tr -d '"')"
+HOSTNAME_VAL="$(printf '%s' "${HOSTNAME:-WAVLINK}" | tr -d '"')"
+TIMEZONE_VAL="$(printf '%s' "${TIMEZONE:-MSK-3}" | tr -d '"')"
+ZONENAME_VAL="$(printf '%s' "${ZONENAME:-Europe/Moscow}" | tr -d '"')"
+WIFI_SSID_VAL="$(printf '%s' "${WIFI_SSID:-WAVLINK-Mesh}" | tr -d '"')"
+WIFI_KEY_VAL="$(printf '%s' "${WIFI_KEY:-}" | tr -d '"')"
+LOCAL_DOMAIN_VAL="$(printf '%s' "${LOCAL_DOMAIN:-wifi.wavlink.com}" | tr -d '"')"
+ROOT_PASSWORD_VAL="$(printf '%s' "${ROOT_PASSWORD:-admin}" | tr -d '"')"
+
 cat << EOF > openwrt/files/etc/uci-defaults/98-custom-settings
 #!/bin/sh
 
-LAN_IP='${LAN_IP:-192.168.10.1}'
-LAN_NETMASK='${LAN_NETMASK:-255.255.255.0}'
-HOSTNAME='${HOSTNAME:-WAVLINK}'
-TIMEZONE='${TIMEZONE:-MSK-3}'
-ZONENAME='${ZONENAME:-Europe/Moscow}'
-WIFI_SSID='${WIFI_SSID:-WAVLINK-Mesh}'
-WIFI_KEY='${WIFI_KEY:-}'
-LOCAL_DOMAIN='${LOCAL_DOMAIN:-wifi.wavlink.com}'
-ROOT_PASSWORD='${ROOT_PASSWORD:-admin}'
+LAN_IP='${LAN_IP_VAL}'
+LAN_NETMASK='${LAN_NETMASK_VAL}'
+HOSTNAME='${HOSTNAME_VAL}'
+TIMEZONE='${TIMEZONE_VAL}'
+ZONENAME='${ZONENAME_VAL}'
+WIFI_SSID='${WIFI_SSID_VAL}'
+WIFI_KEY='${WIFI_KEY_VAL}'
+LOCAL_DOMAIN='${LOCAL_DOMAIN_VAL}'
+ROOT_PASSWORD='${ROOT_PASSWORD_VAL}'
 
 # 1. LAN, имя хоста и часовой пояс
 [ -n "\$LAN_IP" ] && uci set network.lan.ipaddr="\$LAN_IP"
