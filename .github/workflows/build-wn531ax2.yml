@@ -60,7 +60,7 @@ jobs:
         run: |
           git clone --depth 1 --branch "${{ steps.tag.outputs.version }}" https://github.com/openwrt/openwrt.git openwrt
 
-      - name: Apply WL-WN531AX2 support (PR #27076)
+      - name: Apply WL-WN531AX2 support (PR 27076)
         working-directory: openwrt
         run: |
           if ! grep -q "wavlink_wl-wn531ax2" target/linux/ramips/image/mt7621.mk; then
