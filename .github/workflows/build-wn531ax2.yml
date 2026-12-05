@@ -104,10 +104,17 @@ jobs:
           test -f ../packages.config || { echo "packages.config not found in repository root"; exit 1; }
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
-          make defconfig
           
-          # Проверка: выводим в лог, остались ли пакеты в конфиге
-          echo "=== ПРОВЕРКА ПАКЕТОВ ПОСЛЕ DEFCONFIG ==="
+          # Явно добавляем базовые пакеты и локализации
+          echo "CONFIG_PACKAGE_luci-base=y" >> .config
+          echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
+          echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
+          echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
+          
+          # ИСПОЛЬЗУЕМ olddefconfig ВМЕСТО defconfig!
+          make olddefconfig
+          
+          echo "=== ПРОВЕРКА ПОСЛЕ OLDDEFCONFIG ==="
           grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
           grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
 
