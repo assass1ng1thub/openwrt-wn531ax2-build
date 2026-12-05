@@ -105,6 +105,31 @@ jobs:
           uci set system.@system[0].timezone='${TIMEZONE}'
           uci set system.@system[0].zonename='${ZONENAME}'
           uci commit
+          WIFI_SSID='${WIFI_SSID}'
+          WIFI_KEY='${WIFI_KEY}'
+
+          if [ -n "$WIFI_SSID" ] && [ ${#WIFI_KEY} -ge 8 ]; then
+          idx=0
+          for dev in $(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-device$/\1/p"); do
+            uci set "wireless.$dev.disabled=0"
+            iface=$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-iface$/\1/p" | sed -n "$((idx + 1))p")
+            if [ -n "$iface" ]; then
+              uci set "wireless.$iface.disabled=0"
+              uci set "wireless.$iface.encryption=psk2"
+              uci set "wireless.$iface.key=$WIFI_KEY"
+              # Первый диапазон — основное имя, второй (5 ГГц) — с суффиксом _5G
+              # Если хотите одинаковое имя на обоих диапазонах, замените строку ниже на: ssid="$WIFI_SSID"
+              if [ "$idx" -eq 0 ]; then
+                ssid="$WIFI_SSID"
+              else
+                ssid="${WIFI_SSID}"
+              fi
+              uci set "wireless.$iface.ssid=$ssid"
+            fi
+            idx=$((idx + 1))
+            done
+            uci commit wireless
+          fi
           exit 0
           EOF
 
