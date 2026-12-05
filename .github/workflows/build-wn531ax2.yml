@@ -87,7 +87,7 @@ jobs:
           rm -rf feeds/packages/net/prosody
           
           # ПРИНУДИТЕЛЬНО скачиваем пакеты локализации
-          ./scripts/feeds install luci-i18n-base-ru luci-i18n-ksmbd-ru luci-i18n-package-manager-ru || true
+          ./scripts/feeds install luci-i18n-base-ru luci-i18n-ksmbd-ru luci-i18n-package-manager-ru luci-i18n-firewall-ru || true
           ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg || true
 
       - name: Run pre-build.sh
@@ -115,12 +115,14 @@ jobs:
           echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-package-manager-ru=y" >> .config
+          echo "CONFIG_PACKAGE_luci-i18n-firewall-ru=y" >> .config
           
           # 3. Проверяем, что они точно на месте
           echo "=== ПРОВЕРКА ПОСЛЕ DEFCONFIG И ДОПИСЫВАНИЯ ==="
           grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
           grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
           grep "luci-i18n-package-manager-ru" .config || echo "ОШИБКА: package-manager-ru пропал!"
+          grep "luci-i18n-firewall-ru" .config || echo "ОШИБКА: firewall-ru пропал!"
 
       - name: Download sources
         working-directory: openwrt
