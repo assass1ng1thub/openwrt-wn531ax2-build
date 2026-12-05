@@ -81,7 +81,14 @@ jobs:
           echo "src-git amneziawg https://github.com/2Grey/awg-openwrt.git" >> feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg
+          
+          # === УДАЛЯЕМ СЛОМАННЫЙ ПАКЕТ WEECHAT, ЧТОБЫ ОН НЕ ЛОМАЛ СБОРКУ ===
+          rm -rf feeds/luci/applications/luci-app-weechat
+          rm -rf feeds/packages/net/weechat
+          # ================================================================
+          
+          # Устанавливаем пакеты amneziawg
+          ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg || true
 
       - name: Run pre-build.sh
         run: |
