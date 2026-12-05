@@ -72,8 +72,12 @@ if [ -n "\$ROOT_PASSWORD" ]; then
   printf "%s\n%s\n" "\$ROOT_PASSWORD" "\$ROOT_PASSWORD" | passwd root >/dev/null 2>&1
 fi
 
-uci set luci.main.lang='ru'
-uci commit luci
+# 5. Русский язык в LuCI, если установлен пакет локализации
+if { command -v apk >/dev/null 2>&1 && apk info -e luci-i18n-base-ru >/dev/null 2>&1; } || \
+   { command -v opkg >/dev/null 2>&1 && opkg status luci-i18n-base-ru 2>/dev/null | grep -q "Status:.*installed"; }; then
+  uci set luci.main.lang='ru'
+  uci commit luci
+fi
 
 exit 0
 EOF
