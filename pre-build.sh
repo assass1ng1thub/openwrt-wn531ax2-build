@@ -3,11 +3,6 @@ set -euo pipefail
 
 mkdir -p openwrt/files/etc/uci-defaults openwrt/package
 
-# Клонирование темы luci-theme-glass в дерево пакетов OpenWrt
-if command -v git >/dev/null 2>&1 && [ ! -d "openwrt/package/luci-theme-glass" ]; then
-  git clone --depth 1 https://github.com/rchen14b/luci-theme-glass.git openwrt/package/luci-theme-glass
-fi
-
 LAN_IP_VAL="$(printf '%s' "${LAN_IP:-192.168.10.1}" | tr -d '"')"
 LAN_NETMASK_VAL="$(printf '%s' "${LAN_NETMASK:-255.255.255.0}" | tr -d '"')"
 HOSTNAME_VAL="$(printf '%s' "${HOSTNAME:-WAVLINK}" | tr -d '"')"
