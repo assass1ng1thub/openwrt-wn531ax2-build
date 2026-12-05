@@ -88,6 +88,12 @@ DOLLAR_EOF
   uci commit luci
 fi
 
+# 7. Удаление несуществующего удалённого фида amneziawg из distfeeds.list
+if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+  sed -i '/\/amneziawg\/packages\.adb/d' /etc/apk/repositories.d/distfeeds.list
+  rm -rf /var/cache/apk/*
+fi
+
 exit 0
 EOF
 
