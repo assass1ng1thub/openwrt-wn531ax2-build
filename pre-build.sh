@@ -50,7 +50,7 @@ if [ -n "\$WIFI_SSID" ] && [ \${#WIFI_KEY} -ge 8 ]; then
       if [ "\$idx" -eq 0 ]; then
         ssid="\$WIFI_SSID"
       else
-        ssid="\${WIFI_SSID}_5G"
+        ssid="\$WIFI_SSID"
       fi
       uci set "wireless.\$iface.ssid=\$ssid"
     fi
