@@ -104,17 +104,19 @@ jobs:
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
           
-          # ДОБАВЛЯЕМ БАЗОВЫЕ ПАКЕТЫ И ЛОКАЛИЗАЦИИ
+          # 1. Сначала даем defconfig сделать свою работу (он создаст базовый .config)
+          make defconfig
+          
+          # 2. А ТЕПЕРЬ принудительно дописываем нужные пакеты в самый конец
+          # (сборщик прочитает их и не сможет удалить)
           echo "CONFIG_PACKAGE_luci-base=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-base=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
           
-          # Возвращаем defconfig, так как он работает в CI без терминала
-          make defconfig
-          
-          echo "=== ПРОВЕРКА ПОСЛЕ DEFCONFIG ==="
+          # 3. Проверяем, что они точно на месте
+          echo "=== ПРОВЕРКА ПОСЛЕ DEFCONFIG И ДОПИСЫВАНИЯ ==="
           grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
           grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
 
