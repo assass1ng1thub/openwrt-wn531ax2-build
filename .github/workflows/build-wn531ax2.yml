@@ -16,6 +16,26 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Load external variables
+        run: |
+          if [[ -f variables.env ]]; then
+            sed -i 's/\r$//g' variables.env
+            set -a
+            source variables.env
+            set +a
+          fi
+
+          echo "LAN_IP=${LAN_IP:-192.168.1.1}" >> "$GITHUB_ENV"
+          echo "LAN_NETMASK=${LAN_NETMASK:-255.255.255.0}" >> "$GITHUB_ENV"
+          echo "HOSTNAME=${HOSTNAME:-OpenWrt}" >> "$GITHUB_ENV"
+          echo "TIMEZONE=${TIMEZONE:-UTC0}" >> "$GITHUB_ENV"
+          echo "ZONENAME=${ZONENAME:-UTC}" >> "$GITHUB_ENV"
+          echo "WIFI_SSID=${WIFI_SSID:-OpenWrt}" >> "$GITHUB_ENV"
+          echo "WIFI_KEY=${WIFI_KEY:-}" >> "$GITHUB_ENV"
+
       - name: Maximize build space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -70,61 +90,39 @@ jobs:
           ./scripts/feeds install -a
           ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg
 
-      - name: Add uci-defaults fix for amneziawg apk feed 404
-        working-directory: openwrt
+      - name: Prepare uci-defaults and custom parameters
         run: |
-          mkdir -p files/etc/uci-defaults
-          cat << 'EOF' > files/etc/uci-defaults/99-remove-amneziawg-feed
+          mkdir -p openwrt/files/etc/uci-defaults
+          cat << 'EOF' > openwrt/files/etc/uci-defaults/99-remove-amneziawg-feed
           [ -f /etc/apk/repositories.d/distfeeds.list ] && sed -i '/amneziawg/d' /etc/apk/repositories.d/distfeeds.list
           exit 0
           EOF
-          chmod +x files/etc/uci-defaults/99-remove-amneziawg-feed
 
-      - name: Generate .config
+          cat << EOF > openwrt/files/etc/uci-defaults/98-custom-settings
+          uci set network.lan.ipaddr='${LAN_IP}'
+          uci set network.lan.netmask='${LAN_NETMASK}'
+          uci set system.@system[0].hostname='${HOSTNAME}'
+          uci set system.@system[0].timezone='${TIMEZONE}'
+          uci set system.@system[0].zonename='${ZONENAME}'
+          uci commit
+          exit 0
+          EOF
+
+          chmod +x openwrt/files/etc/uci-defaults/99-remove-amneziawg-feed openwrt/files/etc/uci-defaults/98-custom-settings
+
+      - name: Run custom pre-build script
+        run: |
+          if [[ -f pre-build.sh ]]; then
+            sed -i 's/\r$//g' pre-build.sh
+            bash pre-build.sh
+          fi
+
+      - name: Apply packages.config
         working-directory: openwrt
         run: |
-          cat << 'EOF' > .config
-          CONFIG_TARGET_ramips=y
-          CONFIG_TARGET_ramips_mt7621=y
-          CONFIG_TARGET_ramips_mt7621_DEVICE_wavlink_wl-wn531ax2=y
-
-          # Web UI
-          CONFIG_PACKAGE_luci=y
-
-          # AmneziaWG
-          CONFIG_PACKAGE_kmod-amneziawg=y
-          CONFIG_PACKAGE_amneziawg-tools=y
-          CONFIG_PACKAGE_luci-proto-amneziawg=y
-
-          # Extroot & USB filesystems
-          CONFIG_PACKAGE_block-mount=y
-          CONFIG_PACKAGE_kmod-fs-ext4=y
-          CONFIG_PACKAGE_kmod-fs-ntfs3=y
-          CONFIG_PACKAGE_kmod-usb-storage=y
-          CONFIG_PACKAGE_e2fsprogs=y
-
-          # SMB3 share (ksmbd)
-          CONFIG_PACKAGE_kmod-fs-ksmbd=y
-          CONFIG_PACKAGE_ksmbd-server=y
-          CONFIG_PACKAGE_luci-app-ksmbd=y
-
-          # magitrickle compatibility
-          CONFIG_PACKAGE_iptables-nft=y
-          CONFIG_PACKAGE_kmod-nft-compat=y
-          CONFIG_PACKAGE_kmod-ip6tables=y
-          CONFIG_PACKAGE_kmod-ipt-conntrack-extra=y
-          CONFIG_PACKAGE_kmod-ipt-core=y
-          CONFIG_PACKAGE_kmod-ipt-ipset=y
-          CONFIG_PACKAGE_kmod-ipt-nat=y
-          CONFIG_PACKAGE_kmod-ip6tables-extra=y
-          CONFIG_PACKAGE_kmod-ipt-nat6=y
-          CONFIG_PACKAGE_kmod-ipt-extra=y
-          CONFIG_PACKAGE_kmod-ipt-filter=y
-          CONFIG_PACKAGE_kmod-ipt-ipopt=y
-          CONFIG_PACKAGE_kmod-ipt-nfqueue=y
-          CONFIG_PACKAGE_kmod-nfnetlink-queue=y
-
-          EOF
+          test -f ../packages.config || { echo "packages.config not found in repository root"; exit 1; }
+          sed -i 's/\r$//g' ../packages.config
+          cp ../packages.config .config
           make defconfig
 
       - name: Download sources
