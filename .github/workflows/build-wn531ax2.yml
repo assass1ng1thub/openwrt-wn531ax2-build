@@ -8,7 +8,6 @@ on:
         required: true
         default: 'latest'
   schedule:
-    # Проверка и сборка нового минорного релиза раз в неделю (понедельник 03:00 UTC)
     - cron: '0 3 * * 1'
 
 jobs:
@@ -82,10 +81,12 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           
-          # === УДАЛЯЕМ СЛОМАННЫЙ ПАКЕТ WEECHAT, ЧТОБЫ ОН НЕ ЛОМАЛ СБОРКУ ===
+          # Убираем сломанный вичат, чтобы он не мешал дефконфигу
           rm -rf feeds/luci/applications/luci-app-weechat
           rm -rf feeds/packages/net/weechat
-          # ================================================================
+          
+          # ПРИНУДИТЕЛЬНО скачиваем пакеты локализации, чтобы defconfig их не удалил
+          ./scripts/feeds install luci-i18n-base-ru luci-i18n-ksmbd-ru || true
           
           # Устанавливаем пакеты amneziawg
           ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg || true
@@ -103,20 +104,12 @@ jobs:
           test -f ../packages.config || { echo "packages.config not found in repository root"; exit 1; }
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
-          
-          # Временно принудительно добавляем пакеты
-          echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
-          
           make defconfig
           
-          echo "=== ПРОВЕРКА КОНФИГА ПОСЛЕ DEFCONFIG ==="
-          grep "luci-i18n-base-ru" .config || echo "ПАКЕТ BASE-RU УДАЛЕН ИЗ .CONFIG!"
-          grep "luci-i18n-ksmbd-ru" .config || echo "ПАКЕТ KSMBD-RU УДАЛЕН ИЗ .CONFIG!"
-          
-          echo "=== ПРОВЕРКА НАЛИЧИЯ ФАЙЛОВ ПАКЕТОВ В ДЕРЕВЕ ==="
-          find package/feeds -type d -name "*base-ru*" || echo "ФАЙЛЫ BASE-RU НЕ НАЙДЕНЫ В FEEDS!"
-          find package/feeds -type d -name "*ksmbd-ru*" || echo "ФАЙЛЫ KSMBD-RU НЕ НАЙДЕНЫ В FEEDS!"
+          # Проверка: выводим в лог, остались ли пакеты в конфиге
+          echo "=== ПРОВЕРКА ПАКЕТОВ ПОСЛЕ DEFCONFIG ==="
+          grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
+          grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
 
       - name: Download sources
         working-directory: openwrt
