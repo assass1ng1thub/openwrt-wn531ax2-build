@@ -15,6 +15,7 @@ TIMEZONE_VAL="$(printf '%s' "${TIMEZONE:-MSK-3}" | tr -d '"')"
 ZONENAME_VAL="$(printf '%s' "${ZONENAME:-Europe/Moscow}" | tr -d '"')"
 WIFI_SSID_VAL="$(printf '%s' "${WIFI_SSID:-WAVLINK-Mesh}" | tr -d '"')"
 WIFI_KEY_VAL="$(printf '%s' "${WIFI_KEY:-}" | tr -d '"')"
+WIFI_SAME_SSID_VAL="$(printf '%s' "${WIFI_SAME_SSID:-true}" | tr -d '"')"
 LOCAL_DOMAIN_VAL="$(printf '%s' "${LOCAL_DOMAIN:-wifi.wavlink.com}" | tr -d '"')"
 ROOT_PASSWORD_VAL="$(printf '%s' "${ROOT_PASSWORD:-admin}" | tr -d '"')"
 
@@ -28,6 +29,7 @@ TIMEZONE='${TIMEZONE_VAL}'
 ZONENAME='${ZONENAME_VAL}'
 WIFI_SSID='${WIFI_SSID_VAL}'
 WIFI_KEY='${WIFI_KEY_VAL}'
+WIFI_SAME_SSID='${WIFI_SAME_SSID_VAL}'
 LOCAL_DOMAIN='${LOCAL_DOMAIN_VAL}'
 ROOT_PASSWORD='${ROOT_PASSWORD_VAL}'
 
@@ -44,16 +46,22 @@ uci commit system
 idx=0
 for dev in \$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-device\$/\1/p"); do
   uci set "wireless.\$dev.country=RU"
+  band=\$(uci -q get "wireless.\$dev.band" || true)
 
   if [ -n "\$WIFI_SSID" ] && [ \${#WIFI_KEY} -ge 8 ]; then
     uci set "wireless.\$dev.disabled=0"
+
+    ssid_cur="\$WIFI_SSID"
+    if [ "\$WIFI_SAME_SSID" != "true" ] && [ "\$band" = "5g" ]; then
+      ssid_cur="\${WIFI_SSID}_5G"
+    fi
 
     iface=\$(uci show wireless | sed -n "s/^wireless\.\([^=]*\)=wifi-iface\$/\1/p" | sed -n "\$((idx + 1))p")
     if [ -n "\$iface" ]; then
       uci set "wireless.\$iface.disabled=0"
       uci set "wireless.\$iface.encryption=psk2"
       uci set "wireless.\$iface.key=\$WIFI_KEY"
-      uci set "wireless.\$iface.ssid=\$WIFI_SSID"
+      uci set "wireless.\$iface.ssid=\$ssid_cur"
     fi
   fi
 
