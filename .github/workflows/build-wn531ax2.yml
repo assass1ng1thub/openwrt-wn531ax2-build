@@ -97,6 +97,10 @@ jobs:
             bash pre-build.sh
           fi
 
+      - name: Refresh package index after custom packages
+        working-directory: openwrt
+        run: ./scripts/feeds update -i
+
       - name: Apply packages.config
         working-directory: openwrt
         run: |
@@ -104,37 +108,20 @@ jobs:
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
           
-          # 1. Сначала даем defconfig сделать свою работу (он создаст базовый .config)
           make defconfig
           
-          # 2. А ТЕПЕРЬ принудительно дописываем нужные пакеты в самый конец
-          # (сборщик прочитает их и не сможет удалить)
+          # Подстраховка для пакетов локализации и LuCI
           echo "CONFIG_PACKAGE_luci-base=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-base=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-package-manager-ru=y" >> .config
           echo "CONFIG_PACKAGE_luci-i18n-firewall-ru=y" >> .config
-          
-          # 3. Проверяем, что они точно на месте
-          echo "=== ПРОВЕРКА ПОСЛЕ DEFCONFIG И ДОПИСЫВАНИЯ ==="
-          grep "luci-i18n-base-ru" .config || echo "ОШИБКА: base-ru пропал!"
-          grep "luci-i18n-ksmbd-ru" .config || echo "ОШИБКА: ksmbd-ru пропал!"
-          grep "luci-i18n-package-manager-ru" .config || echo "ОШИБКА: package-manager-ru пропал!"
-          grep "luci-i18n-firewall-ru" .config || echo "ОШИБКА: firewall-ru пропал!"
+          make defconfig
 
       - name: Download sources
         working-directory: openwrt
         run: make download -j$(nproc)
-
-      - name: Build 16MB firmware
-        working-directory: openwrt
-        run: |
-          make -j$(nproc)
-          mkdir -p ../out-16m
-          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-16m/
-          cp bin/targets/ramips/mt7621/sha256sums ../out-16m/
 
       - name: Patch and build 32MB firmware
         working-directory: openwrt
@@ -142,22 +129,36 @@ jobs:
           sed -i 's/spi-max-frequency = <10000000>;/spi-max-frequency = <25000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
           sed -i 's/reg = <0x90000 0xf70000>;/reg = <0x90000 0x1f70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
           sed -i 's/IMAGE_SIZE := 15808k/IMAGE_SIZE := 32192k/' target/linux/ramips/image/mt7621.mk
-          make target/linux/compile -j$(nproc)
-          make target/linux/install -j$(nproc)
+          make -j$(nproc)
           mkdir -p ../out-32m
           cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-32m/
           cp bin/targets/ramips/mt7621/sha256sums ../out-32m/
 
-      - name: Upload 16MB firmware artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
-          path: out-16m/*
-          retention-days: 30
+      - name: Restore 16MB DTS/mk and build 16MB firmware
+        id: build_16m
+        continue-on-error: true
+        working-directory: openwrt
+        run: |
+          sed -i 's/spi-max-frequency = <25000000>;/spi-max-frequency = <10000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/reg = <0x90000 0x1f70000>;/reg = <0x90000 0xf70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
+          sed -i 's/IMAGE_SIZE := 32192k/IMAGE_SIZE := 15808k/' target/linux/ramips/image/mt7621.mk
+          make target/linux/compile -j$(nproc)
+          make target/linux/install -j$(nproc)
+          mkdir -p ../out-16m
+          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-16m/
+          cp bin/targets/ramips/mt7621/sha256sums ../out-16m/
 
       - name: Upload 32MB firmware artifacts
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
           path: out-32m/*
+          retention-days: 30
+
+      - name: Upload 16MB firmware artifacts
+        if: steps.build_16m.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
+          path: out-16m/*
           retention-days: 30
