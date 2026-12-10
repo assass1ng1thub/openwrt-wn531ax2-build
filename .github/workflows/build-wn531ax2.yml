@@ -26,6 +26,7 @@ jobs:
             source variables.env
             set +a
             grep -E '^[A-Za-z_][A-Za-z0-9_]*=' variables.env >> "$GITHUB_ENV"
+            echo "BUILD_32MB=${BUILD_32MB:-false}" >> "$GITHUB_ENV"
           fi
 
       - name: Maximize build space
@@ -60,6 +61,27 @@ jobs:
         run: |
           git clone --depth 1 --branch "${{ steps.tag.outputs.version }}" https://github.com/openwrt/openwrt.git openwrt
 
+      - name: Cache toolchain and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/dl
+            openwrt/staging_dir/host
+            openwrt/staging_dir/hostpkg
+            openwrt/staging_dir/toolchain-*
+          key: openwrt-toolchain-${{ steps.tag.outputs.version }}
+          restore-keys: |
+            openwrt-toolchain-
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: openwrt/.ccache
+          key: openwrt-ccache-${{ steps.tag.outputs.version }}-${{ github.run_id }}
+          restore-keys: |
+            openwrt-ccache-${{ steps.tag.outputs.version }}-
+            openwrt-ccache-
+
       - name: Apply WL-WN531AX2 support (PR 27076)
         working-directory: openwrt
         run: |
@@ -80,15 +102,7 @@ jobs:
           echo "src-git amneziawg https://github.com/2Grey/awg-openwrt.git" >> feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          
-          # Убираем сломанные пакеты и мусорные зависимости
-          rm -rf feeds/luci/applications/luci-app-weechat
-          rm -rf feeds/packages/net/weechat
-          rm -rf feeds/packages/net/prosody
-          
-          # ПРИНУДИТЕЛЬНО скачиваем пакеты локализации
-          ./scripts/feeds install luci-i18n-base-ru luci-i18n-ksmbd-ru luci-i18n-package-manager-ru luci-i18n-firewall-ru || true
-          ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg || true
+          ./scripts/feeds install -p amneziawg -f kmod-amneziawg amneziawg-tools luci-proto-amneziawg
 
       - name: Run pre-build.sh
         run: |
@@ -109,53 +123,42 @@ jobs:
           cp ../packages.config .config
           make defconfig
 
-          echo "=== ПРОВЕРКА РУССКОЙ ЛОКАЛИЗАЦИИ ПОСЛЕ DEFCONFIG ==="
-          grep "CONFIG_LUCI_LANG_ru=y" .config || { echo "ОШИБКА: LUCI_LANG_ru пропал!"; exit 1; }
-          grep "CONFIG_PACKAGE_luci-i18n-base-ru=y" .config || { echo "ОШИБКА: base-ru пропал!"; exit 1; }
-          grep "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" .config || { echo "ОШИБКА: ksmbd-ru пропал!"; exit 1; }
-          grep "CONFIG_PACKAGE_luci-i18n-package-manager-ru=y" .config || { echo "ОШИБКА: package-manager-ru пропал!"; exit 1; }
-          grep "CONFIG_PACKAGE_luci-i18n-firewall-ru=y" .config || { echo "ОШИБКА: firewall-ru пропал!"; exit 1; }
-
       - name: Download sources
         working-directory: openwrt
         run: make download -j$(nproc)
 
+      - name: Build 16MB firmware
+        working-directory: openwrt
+        run: |
+          make -j$(nproc)
+          mkdir -p ../out-16m
+          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-16m/
+          cp bin/targets/ramips/mt7621/sha256sums ../out-16m/
+
       - name: Patch and build 32MB firmware
+        if: env.BUILD_32MB == 'true'
         working-directory: openwrt
         run: |
           sed -i 's/spi-max-frequency = <10000000>;/spi-max-frequency = <25000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
           sed -i 's/reg = <0x90000 0xf70000>;/reg = <0x90000 0x1f70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
           sed -i 's/IMAGE_SIZE := 15808k/IMAGE_SIZE := 32192k/' target/linux/ramips/image/mt7621.mk
-          make -j$(nproc)
+          make target/linux/compile -j$(nproc)
+          make target/linux/install -j$(nproc)
           mkdir -p ../out-32m
           cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-32m/
           cp bin/targets/ramips/mt7621/sha256sums ../out-32m/
 
-      - name: Restore 16MB DTS/mk and build 16MB firmware
-        id: build_16m
-        continue-on-error: true
-        working-directory: openwrt
-        run: |
-          sed -i 's/spi-max-frequency = <25000000>;/spi-max-frequency = <10000000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
-          sed -i 's/reg = <0x90000 0x1f70000>;/reg = <0x90000 0xf70000>;/' target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts
-          sed -i 's/IMAGE_SIZE := 32192k/IMAGE_SIZE := 15808k/' target/linux/ramips/image/mt7621.mk
-          make target/linux/compile -j$(nproc)
-          make target/linux/install -j$(nproc)
-          mkdir -p ../out-16m
-          cp bin/targets/ramips/mt7621/*wavlink_wl-wn531ax2* ../out-16m/
-          cp bin/targets/ramips/mt7621/sha256sums ../out-16m/
-
-      - name: Upload 32MB firmware artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
-          path: out-32m/*
-          retention-days: 30
-
       - name: Upload 16MB firmware artifacts
-        if: steps.build_16m.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
           path: out-16m/*
+          retention-days: 30
+
+      - name: Upload 32MB firmware artifacts
+        if: env.BUILD_32MB == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
+          path: out-32m/*
           retention-days: 30
