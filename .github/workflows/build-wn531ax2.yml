@@ -69,9 +69,14 @@ jobs:
             openwrt/staging_dir/host
             openwrt/staging_dir/hostpkg
             openwrt/staging_dir/toolchain-*
-          key: openwrt-toolchain-${{ steps.tag.outputs.version }}
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-*
+          key: openwrt-toolchain-v2-${{ steps.tag.outputs.version }}
           restore-keys: |
-            openwrt-toolchain-
+            openwrt-toolchain-v2-
+
+      - name: Prepare ccache dir
+        run: mkdir -p openwrt/.ccache
 
       - name: Cache ccache
         uses: actions/cache@v4
