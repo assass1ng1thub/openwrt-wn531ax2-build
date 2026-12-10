@@ -107,17 +107,14 @@ jobs:
           test -f ../packages.config || { echo "packages.config not found in repository root"; exit 1; }
           sed -i 's/\r$//g' ../packages.config
           cp ../packages.config .config
-          
           make defconfig
-          
-          # Подстраховка для пакетов локализации и LuCI
-          echo "CONFIG_PACKAGE_luci-base=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-base-ru=y" >> .config
-          echo "CONFIG_PACKAGE_luci-app-ksmbd=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-package-manager-ru=y" >> .config
-          echo "CONFIG_PACKAGE_luci-i18n-firewall-ru=y" >> .config
-          make defconfig
+
+          echo "=== ПРОВЕРКА РУССКОЙ ЛОКАЛИЗАЦИИ ПОСЛЕ DEFCONFIG ==="
+          grep "CONFIG_LUCI_LANG_ru=y" .config || { echo "ОШИБКА: LUCI_LANG_ru пропал!"; exit 1; }
+          grep "CONFIG_PACKAGE_luci-i18n-base-ru=y" .config || { echo "ОШИБКА: base-ru пропал!"; exit 1; }
+          grep "CONFIG_PACKAGE_luci-i18n-ksmbd-ru=y" .config || { echo "ОШИБКА: ksmbd-ru пропал!"; exit 1; }
+          grep "CONFIG_PACKAGE_luci-i18n-package-manager-ru=y" .config || { echo "ОШИБКА: package-manager-ru пропал!"; exit 1; }
+          grep "CONFIG_PACKAGE_luci-i18n-firewall-ru=y" .config || { echo "ОШИБКА: firewall-ru пропал!"; exit 1; }
 
       - name: Download sources
         working-directory: openwrt
