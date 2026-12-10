@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Load variables.env
         run: |
@@ -62,7 +62,7 @@ jobs:
           git clone --depth 1 --branch "${{ steps.tag.outputs.version }}" https://github.com/openwrt/openwrt.git openwrt
 
       - name: Cache toolchain and downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             openwrt/dl
@@ -79,7 +79,7 @@ jobs:
         run: mkdir -p openwrt/.ccache
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: openwrt/.ccache
           key: openwrt-ccache-${{ steps.tag.outputs.version }}-${{ github.run_id }}
@@ -154,7 +154,7 @@ jobs:
           cp bin/targets/ramips/mt7621/sha256sums ../out-32m/
 
       - name: Upload 16MB firmware artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
           path: out-16m/*
@@ -162,7 +162,7 @@ jobs:
 
       - name: Upload 32MB firmware artifacts
         if: env.BUILD_32MB == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
           path: out-32m/*
