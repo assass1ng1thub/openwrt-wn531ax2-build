@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p openwrt/files/etc/uci-defaults openwrt/files/usr/bin openwrt/package
+mkdir -p openwrt/files/etc/uci-defaults openwrt/files/usr/bin openwrt/files/etc/rc.button openwrt/package
 
 # Клонирование темы luci-theme-7dollar в дерево пакетов OpenWrt
 if command -v git >/dev/null 2>&1 && [ ! -d "openwrt/package/luci-theme-7dollar" ]; then
@@ -20,6 +20,7 @@ LOCAL_DOMAIN_VAL="$(printf '%s' "${LOCAL_DOMAIN:-wifi.wavlink.com}" | tr -d '"')
 ROOT_PASSWORD_VAL="$(printf '%s' "${ROOT_PASSWORD:-admin}" | tr -d '"')"
 BUILD_32MB_VAL="$(printf '%s' "${BUILD_32MB:-false}" | tr -d '"')"
 NIGHT_MODE_VAL="$(printf '%s' "${NIGHT_MODE:-false}" | tr -d '"')"
+CUSTOM_BUTTONS_VAL="$(printf '%s' "${CUSTOM_BUTTONS:-false}" | tr -d '"')"
 
 # Скрипт управления светодиодами (сохраняет brightness и trigger, затем гасит или восстанавливает)
 if [ "$NIGHT_MODE_VAL" = "true" ]; then
@@ -87,6 +88,64 @@ EOF
   chmod +x openwrt/files/usr/bin/led-night.sh
 else
   rm -f openwrt/files/usr/bin/led-night.sh
+fi
+
+# Скрипты кнопок (BTN_0 = touch, BTN_1 = turbo)
+if [ "$CUSTOM_BUTTONS_VAL" = "true" ]; then
+  # Кнопка touch (BTN_0): короткое нажатие -> led-night.sh toggle (если NIGHT_MODE включён),
+  # удержание >= 5 сек -> перезагрузка роутера
+  cat << 'EOF' > openwrt/files/etc/rc.button/BTN_0
+#!/bin/sh
+
+[ "$ACTION" = "released" ] || exit 0
+
+SEEN="${SEEN:-0}"
+
+if [ "$SEEN" -ge 5 ]; then
+    logger -t button-touch "Long press (${SEEN}s): rebooting"
+    sync
+    reboot
+else
+    if [ -x /usr/bin/led-night.sh ]; then
+        /usr/bin/led-night.sh toggle
+    else
+        logger -t button-touch "led-night.sh not found (NIGHT_MODE disabled), ignoring short press"
+    fi
+fi
+
+exit 0
+EOF
+  chmod +x openwrt/files/etc/rc.button/BTN_0
+
+  # Кнопка turbo (BTN_1): включение/выключение адаптеров AmneziaWG (определяются автоматически по proto='amneziawg')
+  cat << 'EOF' > openwrt/files/etc/rc.button/BTN_1
+#!/bin/sh
+
+[ "$ACTION" = "released" ] || exit 0
+
+IFACES="$(uci show network 2>/dev/null | sed -n "s/^network\.\([^.]*\)\.proto='amneziawg'$/\1/p")"
+
+if [ -z "$IFACES" ]; then
+    logger -t button-turbo "No AmneziaWG interfaces found"
+    exit 0
+fi
+
+for iface in $IFACES; do
+    UP="$(ifstatus "$iface" 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null || echo false)"
+    if [ "$UP" = "true" ]; then
+        ifdown "$iface"
+        logger -t button-turbo "AmneziaWG interface '$iface' turned OFF"
+    else
+        ifup "$iface"
+        logger -t button-turbo "AmneziaWG interface '$iface' turned ON"
+    fi
+done
+
+exit 0
+EOF
+  chmod +x openwrt/files/etc/rc.button/BTN_1
+else
+  rm -f openwrt/files/etc/rc.button/BTN_0 openwrt/files/etc/rc.button/BTN_1
 fi
 
 cat << EOF > openwrt/files/etc/uci-defaults/98-custom-settings
