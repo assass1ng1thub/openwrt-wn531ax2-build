@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p openwrt/files/etc/uci-defaults openwrt/package
+mkdir -p openwrt/files/etc/uci-defaults openwrt/files/usr/bin openwrt/package
 
 # Клонирование темы luci-theme-7dollar в дерево пакетов OpenWrt
 if command -v git >/dev/null 2>&1 && [ ! -d "openwrt/package/luci-theme-7dollar" ]; then
@@ -18,6 +18,76 @@ WIFI_KEY_VAL="$(printf '%s' "${WIFI_KEY:-}" | tr -d '"')"
 WIFI_SAME_SSID_VAL="$(printf '%s' "${WIFI_SAME_SSID:-true}" | tr -d '"')"
 LOCAL_DOMAIN_VAL="$(printf '%s' "${LOCAL_DOMAIN:-wifi.wavlink.com}" | tr -d '"')"
 ROOT_PASSWORD_VAL="$(printf '%s' "${ROOT_PASSWORD:-admin}" | tr -d '"')"
+BUILD_32MB_VAL="$(printf '%s' "${BUILD_32MB:-false}" | tr -d '"')"
+NIGHT_MODE_VAL="$(printf '%s' "${NIGHT_MODE:-false}" | tr -d '"')"
+
+# Скрипт управления светодиодами (сохраняет brightness и trigger, затем гасит или восстанавливает)
+if [ "$NIGHT_MODE_VAL" = "true" ]; then
+  cat << 'EOF' > openwrt/files/usr/bin/led-night.sh
+#!/bin/sh
+
+STATE_FILE="/tmp/leds-state"
+LEDS="blue:status blue:wlan mt76-phy0 mt76-phy1 red:status"
+
+get_trig() {
+    tr ' ' '\n' < "$1/trigger" 2>/dev/null | sed -n 's/^\[\(.*\)\]$/\1/p'
+}
+
+led_off() {
+    [ -s "$STATE_FILE" ] && return 0
+    : > "$STATE_FILE"
+    for name in $LEDS; do
+        p="/sys/class/leds/$name"
+        [ -d "$p" ] || continue
+        cur="$(cat "$p/brightness" 2>/dev/null || echo 0)"
+        trig="$(get_trig "$p")"
+        printf "%s|%s|%s\n" "$name" "$cur" "$trig" >> "$STATE_FILE"
+        echo none > "$p/trigger" 2>/dev/null || true
+        echo 0 > "$p/brightness" 2>/dev/null || true
+    done
+    logger -t led-night "Night mode ON: LEDs saved and turned off"
+}
+
+led_on() {
+    if [ -f "$STATE_FILE" ]; then
+        while IFS='|' read -r name cur trig; do
+            p="/sys/class/leds/$name"
+            [ -d "$p" ] || continue
+            [ -n "$trig" ] && echo "$trig" > "$p/trigger" 2>/dev/null || true
+            echo "${cur:-0}" > "$p/brightness" 2>/dev/null || true
+        done < "$STATE_FILE"
+        rm -f "$STATE_FILE"
+        logger -t led-night "Night mode OFF: LEDs restored"
+    else
+        for name in blue:status blue:wlan; do
+            p="/sys/class/leds/$name"
+            [ -d "$p" ] || continue
+            echo 1 > "$p/brightness" 2>/dev/null || true
+        done
+        logger -t led-night "Night mode OFF: default LEDs enabled"
+    fi
+}
+
+case "${1:-toggle}" in
+    off) led_off ;;
+    on)  led_on ;;
+    toggle)
+        if [ -s "$STATE_FILE" ]; then
+            led_on
+        else
+            led_off
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {off|on|toggle}"
+        exit 1
+        ;;
+esac
+EOF
+  chmod +x openwrt/files/usr/bin/led-night.sh
+else
+  rm -f openwrt/files/usr/bin/led-night.sh
+fi
 
 cat << EOF > openwrt/files/etc/uci-defaults/98-custom-settings
 #!/bin/sh
@@ -32,6 +102,8 @@ WIFI_KEY='${WIFI_KEY_VAL}'
 WIFI_SAME_SSID='${WIFI_SAME_SSID_VAL}'
 LOCAL_DOMAIN='${LOCAL_DOMAIN_VAL}'
 ROOT_PASSWORD='${ROOT_PASSWORD_VAL}'
+BUILD_32MB='${BUILD_32MB_VAL}'
+NIGHT_MODE='${NIGHT_MODE_VAL}'
 
 # 1. LAN, имя хоста и часовой пояс
 [ -n "\$LAN_IP" ] && uci set network.lan.ipaddr="\$LAN_IP"
@@ -105,6 +177,16 @@ fi
 if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
   sed -i '/\/amneziawg\/packages\.adb/d' /etc/apk/repositories.d/distfeeds.list
   rm -rf /var/cache/apk/*
+fi
+
+# 8. Расписание LED: только в 22:00 выкл и в 07:00 вкл (без запуска при старте)
+if [ -x /usr/bin/led-night.sh ]; then
+  mkdir -p /etc/crontabs
+  touch /etc/crontabs/root
+  sed -i '/\/usr\/bin\/led-night\.sh/d' /etc/crontabs/root
+  printf "0 22 * * * /usr/bin/led-night.sh off\n0 7 * * * /usr/bin/led-night.sh on\n" >> /etc/crontabs/root
+  /etc/init.d/cron enable >/dev/null 2>&1 || true
+  /etc/init.d/cron restart >/dev/null 2>&1 || true
 fi
 
 exit 0
