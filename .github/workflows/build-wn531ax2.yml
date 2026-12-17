@@ -89,13 +89,13 @@ jobs:
             openwrt-ccache-${{ steps.tag.outputs.version }}-
             openwrt-ccache-
 
-      - name: Apply WL-WN531AX2 support (PR 27076)
+      - name: Apply WL-WN531AX2 support (commit 4d60458)
         working-directory: openwrt
         run: |
           if ! grep -q "wavlink_wl-wn531ax2" target/linux/ramips/image/mt7621.mk; then
             git config user.name "GitHub Actions"
             git config user.email "actions@github.com"
-            git fetch --depth 2 https://github.com/openwrt/openwrt.git pull/27076/head
+            git fetch --depth 2 https://github.com/openwrt/openwrt.git 4d60458f77435ca50e57e61a4791dd30d5fd1c5d
             git diff FETCH_HEAD~1 FETCH_HEAD > /tmp/pr27076.patch
             git apply /tmp/pr27076.patch
             git add target/linux/ramips/dts/mt7621_wavlink_wl-wn531ax2.dts target/linux/ramips/image/mt7621.mk
@@ -160,7 +160,7 @@ jobs:
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-16m
           path: out-16m/*
-          retention-days: 30
+          retention-days: 14
 
       - name: Upload 32MB firmware artifacts
         if: env.BUILD_32MB == 'true'
@@ -168,4 +168,4 @@ jobs:
         with:
           name: openwrt-${{ steps.tag.outputs.version }}-wavlink-wl-wn531ax2-32m
           path: out-32m/*
-          retention-days: 30
+          retention-days: 14
